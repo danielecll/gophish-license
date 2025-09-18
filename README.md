@@ -5,9 +5,10 @@ Gophish
 
 ![Build Status](https://github.com/gophish/gophish/workflows/CI/badge.svg) [![GoDoc](https://godoc.org/github.com/gophish/gophish?status.svg)](https://godoc.org/github.com/gophish/gophish)
 
-Gophish: Open-Source Phishing Toolkit
+Gophish: ~~Open-Source~~ Licensed Phishing Toolkit
 
-[Gophish](https://getgophish.com) is an open-source phishing toolkit designed for businesses and penetration testers. It provides the ability to quickly and easily setup and execute phishing engagements and security awareness training.
+[Gophish](https://getgophish.com) is an ~~open-source~~ licensed phishing toolkit designed for businesses and penetration testers. It provides the ability to quickly and easily setup and execute phishing engagements and security awareness training.
+It has been licensed due to greed, so now you need a license to use something freely available. What a wonderful world, thank god it's only stupid indo-pakistani companies that will pay for it
 
 ### Install
 
