@@ -26,14 +26,22 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
 	"os/signal"
+	"time"
 
 	"gopkg.in/alecthomas/kingpin.v2"
 
+	"github.com/denisbrodbeck/machineid"
 	"github.com/gophish/gophish/config"
 	"github.com/gophish/gophish/controllers"
 	"github.com/gophish/gophish/dialer"
@@ -57,10 +65,95 @@ var (
 			Default("all").Enum(modeAll, modeAdmin, modePhish)
 )
 
-func main() {
-	// Load the version
+type License struct {
+	MachineID string `json:"machine_id"`
+	Expiry    string `json:"expiry"`    // ISO8601 date
+	Signature []byte `json:"signature"` // SHA256 signature
+}
 
-	version, err := ioutil.ReadFile("./VERSION")
+// Reads and parses the public key
+func loadPublicKey(path string) (*rsa.PublicKey, error) {
+	data, err := ioutil.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		panic("failed to decode PEM block")
+	}
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	rsaPub, ok := pub.(*rsa.PublicKey)
+	if !ok {
+		panic("not an RSA public key")
+	}
+	return rsaPub, nil
+}
+
+// Verifies license signature
+func verifyLicense(license License, pubKey *rsa.PublicKey) error {
+	data := license.MachineID + license.Expiry
+	hash := sha256.Sum256([]byte(data))
+	return rsa.VerifyPKCS1v15(pubKey, crypto.SHA256, hash[:], license.Signature)
+}
+
+// Loads license file and verifies it
+func checkLicense() error {
+	machineID, err := machineid.ID()
+	if err != nil {
+		return err
+	}
+	fmt.Println("MachineID:", machineID)
+
+	pubKey, err := loadPublicKey("public.pem")
+	if err != nil {
+		return err
+	}
+
+	data, err := ioutil.ReadFile("license.lic")
+	if err != nil {
+		return err
+	}
+
+	var license License
+	if err := json.Unmarshal(data, &license); err != nil {
+		return err
+	}
+
+	if license.MachineID != machineID {
+		return fmt.Errorf("license is not valid for this machine")
+	}
+
+	if err := verifyLicense(license, pubKey); err != nil {
+		return fmt.Errorf("license signature verification failed")
+	}
+
+	expiry, err := time.Parse(time.RFC3339, license.Expiry)
+	if err != nil {
+		return err
+	}
+
+	if time.Now().After(expiry) {
+		return fmt.Errorf("License has expired")
+	}
+
+	return nil
+}
+
+func main() {
+
+	err := checkLicense()
+	if err != nil {
+		fmt.Println("Your license is no longer valid. Please contact your license issuer to purchase or renew your license.")
+		fmt.Println("Error details:", err)
+		fmt.Println("Press Enter to exit...")
+		fmt.Scanln()
+		os.Exit(1)
+	}
+
+	version, err := os.ReadFile("./VERSION")
 	if err != nil {
 		log.Fatal(err)
 	}
